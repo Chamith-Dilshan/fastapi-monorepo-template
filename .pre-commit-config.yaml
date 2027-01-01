@@ -1,14 +1,27 @@
+# Ruff and Pyrefly run from the backend's uv environment, so the hooks use
+# exactly the versions pinned in backend/uv.lock (the same ones CI uses).
+# Install once per clone with `make hooks`.
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.1
+  - repo: local
     hooks:
-      - id: ruff
-        args: [--fix]
-
-  - repo: https://github.com/psf/black
-    rev: 26.5.1
-    hooks:
-      - id: black
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --project backend ruff check --fix --force-exclude
+        language: system
+        types: [python]
+        files: ^backend/
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --project backend ruff format --force-exclude
+        language: system
+        types: [python]
+        files: ^backend/
+      - id: pyrefly
+        name: pyrefly check
+        entry: uv run --directory backend pyrefly check
+        language: system
+        always_run: true
+        pass_filenames: false
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

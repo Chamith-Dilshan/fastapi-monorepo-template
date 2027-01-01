@@ -41,7 +41,8 @@ async def test_registering_sends_a_verification_code_to_that_address(
 
 
 @pytest.mark.asyncio
-async def test_login_is_refused_until_the_email_is_verified(client, faker, sent_codes):
+@pytest.mark.usefixtures("sent_codes")
+async def test_login_is_refused_until_the_email_is_verified(client, faker):
     email = await _register(client, faker)
 
     response = await _login(client, email)
@@ -50,8 +51,9 @@ async def test_login_is_refused_until_the_email_is_verified(client, faker, sent_
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("sent_codes")
 async def test_a_wrong_password_never_reveals_that_the_account_is_unverified(
-    client, faker, sent_codes
+    client, faker
 ):
     email = await _register(client, faker)
 

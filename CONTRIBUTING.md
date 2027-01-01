@@ -22,7 +22,10 @@ For detailed instructions on setting up your development environment, running th
 
 ### Pre-commit hooks
 
-Install the local Git hook with `make hooks`, then run `pre-commit run --all-files` to check the repository manually.
+Install the local Git hook with `make hooks`. Commits run Ruff linting and
+formatting plus file-safety checks on changed Python files, along with a
+project-wide Pyrefly check. Run `pre-commit run --all-files` to check the whole
+repository manually.
 
 ## Pull Requests
 

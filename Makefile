@@ -38,12 +38,12 @@ migration:
 	$(COMPOSE) run --rm backend alembic revision --autogenerate -m "$(message)"
 
 format:
-	$(COMPOSE) run --rm backend ruff format app tests
 	$(COMPOSE) run --rm backend ruff check --fix app tests
+	$(COMPOSE) run --rm backend ruff format app tests
 
 lint:
 	$(COMPOSE) run --rm backend ruff check app tests
-	$(COMPOSE) run --rm backend black --check app tests
+	$(COMPOSE) run --rm backend ruff format --check app tests
 	$(COMPOSE) run --rm backend pyrefly check
 	cd frontend && pnpm lint
 

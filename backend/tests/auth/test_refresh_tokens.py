@@ -184,8 +184,8 @@ async def test_oauth_only_account_cannot_use_password_change(client, make_user):
 async def test_password_reset_ends_every_session(client, make_user, login, monkeypatch):
     captured = {}
 
-    async def fake_send(self, *, to, purpose, code):
-        captured["code"] = code
+    async def fake_send(_self, **kwargs):
+        captured["code"] = kwargs["code"]
 
     monkeypatch.setattr(
         "app.services.email_service.EmailService.send_otp_code", fake_send

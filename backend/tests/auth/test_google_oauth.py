@@ -27,7 +27,7 @@ def _fake_profile(**overrides) -> OAuthProfile:
 
 
 def _patch_google(monkeypatch, profile):
-    async def fake_exchange(self, code):
+    async def fake_exchange(_self, _code):
         return profile
 
     monkeypatch.setattr(

@@ -14,9 +14,11 @@ from app.core.exceptions import (
 from app.core.security import get_password_hash
 from app.models.user import User
 
+pytestmark = pytest.mark.usefixtures("reset_database")
+
 
 @pytest_asyncio.fixture
-async def factory(reset_database, db_engine, monkeypatch):
+async def factory(db_engine, monkeypatch):
     session_factory = async_sessionmaker(db_engine, expire_on_commit=False)
     monkeypatch.setattr(database, "AsyncSessionFactory", session_factory)
     return session_factory

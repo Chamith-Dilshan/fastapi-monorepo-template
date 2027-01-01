@@ -125,7 +125,7 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
   - Delete the dead files from the Status Report.
   - Add the root `AGENTS.md` and `CLAUDE.md`.
 - **CI** in `.github/workflows/ci.yml`:
-  - `backend` job: ruff, black, pyrefly, then alembic `upgrade → downgrade base → upgrade` and `check`, then pytest.
+  - `backend` job: ruff check, ruff format `--check`, pyrefly, then alembic `upgrade → downgrade base → upgrade` and `check`, then pytest.
   - `frontend` job.
   - `docker` job.
   - `security` job (from T1.6).
@@ -182,7 +182,7 @@ After v0.1.0, write a follow-up plan in the spec's build-order waves:
 ### Validation Approach
 After every stage, the agent:
 - runs `docker compose up --build -d` and checks every service is healthy with `docker compose ps`;
-- runs the backend gates in the container: ruff, black `--check`, pyrefly, and `pytest --cov` at 90% or above;
+- runs the backend gates in the container: ruff check, ruff format `--check`, pyrefly, and `pytest --cov` at 90% or above;
 - runs the frontend gates: `pnpm lint`, `typecheck`, `test` and `build`.
 
 ### Key Scenarios
@@ -236,19 +236,19 @@ A fresh clone runs `docker compose up --build` with a working dev and prod backe
 - T0.2: root `Makefile` with `help`, `install`, `up`, `down`, `logs`, `migrate`, `migration`, `format`, `lint`, `test` (pytest in the container against `app_test`), `build` and `clean`; pnpm and uv only.
 - Verify: the stack is healthy, a registration email reaches Mailpit, and `make test` passes with coverage at 90% or above.
 
-### * Step 2: CI pipeline, pre-commit and migration checks
+### ✓ Step 2: CI pipeline, pre-commit and migration checks
 Every PR runs the same gates a developer runs locally, including migration round-trips.
 
-- T0.5: `.pre-commit-config.yaml` (ruff --fix, black, EOF and whitespace fixers, large-file check, private-key detector), a `make hooks` target, and a note in `CONTRIBUTING.md`.
+- T0.5: `.pre-commit-config.yaml` (ruff --fix, ruff format, pyrefly, EOF and whitespace fixers, large-file check, private-key detector), a `make hooks` target, and a note in `CONTRIBUTING.md`. Black is removed (user decision: Ruff is the only formatter).
 - T0.4: `.github/workflows/ci.yml`:
-  - `backend` job: pg17 service, `setup-uv`, ruff, black, pyrefly, pytest, with random secrets;
+  - `backend` job: pg17 service, `setup-uv`, ruff check, ruff format `--check`, pyrefly, pytest, with random secrets;
   - `frontend` job: lint and build for now;
   - `docker` job: build the backend image;
   - uv and pnpm caches, plus concurrency cancel.
 - T5.1: a CI step running `alembic upgrade head → downgrade base → upgrade head` and `alembic check`, plus a pytest test asserting every migration has both upgrade and downgrade bodies.
 - Verify: `pre-commit run --all-files` passes; the migration round-trip passes locally in Docker.
 
-###   Step 3: Encrypted secrets and storage abstraction
+### * Step 3: Encrypted secrets and storage abstraction
 The backend can encrypt values at rest and store files on local disk or S3/R2 behind one interface.
 
 - T1.1: add `cryptography`.

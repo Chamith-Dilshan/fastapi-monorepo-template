@@ -53,4 +53,3 @@ percent_replaced_url = stringified_sqlalchemy_url.replace("%", "%%")
 # Now set it
 config.set_main_option("sqlalchemy.url", percent_replaced_url)
 ````
-

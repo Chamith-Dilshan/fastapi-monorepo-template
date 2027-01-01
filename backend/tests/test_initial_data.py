@@ -6,9 +6,11 @@ import app.initial_data as initial_data
 from app.core.config import settings
 from app.models.user import User, UserRole
 
+pytestmark = pytest.mark.usefixtures("reset_database")
+
 
 @pytest.fixture
-def bootstrap(reset_database, db_engine, monkeypatch):
+def bootstrap(db_engine, monkeypatch):
     factory = async_sessionmaker(db_engine, expire_on_commit=False)
     monkeypatch.setattr(initial_data, "AsyncSessionFactory", factory)
 

@@ -1,7 +1,7 @@
 """initial migration
 
 Revision ID: 1ebf8572936f
-Revises: 
+Revises:
 Create Date: 2026-10-02 16:21:00.777407
 
 """

@@ -30,10 +30,12 @@ RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 
 COPY --from=dev-builder /app/.venv /app/.venv
+COPY --chown=app:app pyproject.toml ./
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     COVERAGE_FILE=/tmp/.coverage \
+    RUFF_CACHE_DIR=/tmp/.ruff_cache \
     PYTEST_ADDOPTS="-o cache_dir=/tmp/pytest-cache" \
     WEB_CONCURRENCY=4
 
