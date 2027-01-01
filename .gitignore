@@ -78,6 +78,9 @@ downloads/
 .ipynb_checkpoints/
 *.ipynb
 
+# Git
+.gitkeep
+
 # Node (if using frontend tooling)
 node_modules/
 npm-debug.log
@@ -85,6 +88,7 @@ yarn-error.log
 
 .vscode/*
 !.vscode/extensions.json
+backend/app/frontend/
 /test-results/
 /playwright-report/
 /blob-report/

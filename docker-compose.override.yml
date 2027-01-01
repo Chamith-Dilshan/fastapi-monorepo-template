@@ -50,6 +50,19 @@ services:
       - ./backend/tests:/app/tests
     command: fastapi dev --host 0.0.0.0 app/main.py
 
+  worker:
+    build:
+      context: ./backend
+      target: dev
+    volumes:
+      - ./backend/app:/app/app
+    command:
+      - watchfiles
+      - --filter
+      - python
+      - python -m app.worker
+      - /app/app
+
   rustfs:
     image: rustfs/rustfs:1.0.7
     profiles: [storage]

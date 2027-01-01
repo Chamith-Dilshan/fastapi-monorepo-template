@@ -1,4 +1,5 @@
 import asyncio
+import builtins
 import hashlib
 import hmac
 import time
@@ -54,7 +55,7 @@ class LocalStorage(StorageBackend):
     async def exists(self, key: str) -> bool:
         return await asyncio.to_thread(self._path(key).is_file)
 
-    async def list(self, prefix: str) -> list[str]:
+    async def list(self, prefix: str) -> builtins.list[str]:
         safe_prefix = validate_key(prefix, allow_empty=True)
 
         def find() -> list[str]:

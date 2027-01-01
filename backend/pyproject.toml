@@ -37,6 +37,8 @@ dependencies = [
     "uvicorn-worker>=0.4.0",
     "cryptography>=50.0.2",
     "boto3>=1.45.11",
+    "croniter>=8.0.1",
+    "boto3-stubs~=1.45.11",
 ]
 
 [dependency-groups]
@@ -48,6 +50,7 @@ dev = [
     "ruff>=0.16.1",
     "pyrefly>=1.2.0",
     "pre-commit>=4.7.0",
+    "types-croniter>=8.0.1.20261229",
 ]
 
 [tool.fastapi]

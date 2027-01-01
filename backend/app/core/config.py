@@ -3,7 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import AnyUrl, field_validator, model_validator
+from pydantic import AnyUrl, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -120,6 +120,16 @@ class Settings(BaseSettings):
     # Audit logs are kept forever unless you set this. Deleting audit history
     # is a policy decision (compliance, GDPR), so it is never the default.
     AUDIT_LOG_RETENTION_DAYS: int | None = None
+
+    # --- Background jobs and scheduled work ---------------------------------
+    WORKER_CONCURRENCY: int = Field(default=1, ge=1)
+    WORKER_POLL_INTERVAL_SECONDS: float = Field(default=1.0, gt=0)
+    JOB_MAX_ATTEMPTS: int = Field(default=5, ge=1)
+    JOB_RETRY_BASE_SECONDS: int = Field(default=5, ge=0)
+    JOB_RETRY_MAX_SECONDS: int = Field(default=3600, ge=0)
+    JOB_LOCK_TIMEOUT_SECONDS: int = Field(default=300, ge=3)
+    JOB_RETENTION_DAYS: int = Field(default=30, ge=1)
+    SCHEDULER_POLL_INTERVAL_SECONDS: float = Field(default=30.0, gt=0)
 
     # --- OAuth: Google -------------------------------------------------
     GOOGLE_CLIENT_ID: str | None = None

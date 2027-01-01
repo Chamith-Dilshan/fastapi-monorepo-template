@@ -18,11 +18,7 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
-# Housekeeping (expired tokens/codes, never-verified accounts, optional
-# audit-log retention) is a command, not a service — run it on a schedule
-# from the host's cron, or from Coolify's scheduled tasks:
-#
-#   docker compose run --rm backend python -m app.cleanup
+# The worker runs scheduled housekeeping and claims PostgreSQL-backed jobs.
 
 services:
   db:
@@ -36,7 +32,7 @@ services:
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}" ]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -80,6 +76,26 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  worker:
+    build: ./backend
+    command: python -m app.worker
+    restart: always
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+      prestart:
+        condition: service_completed_successfully
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   db-data:

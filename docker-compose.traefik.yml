@@ -67,6 +67,10 @@ services:
     environment:
       ENVIRONMENT: production
 
+  worker:
+    environment:
+      ENVIRONMENT: production
+
   # When the Next.js frontend lands, it joins `traefik-public` the same way,
   # with a router for Host(`${DOMAIN}`) at a *lower* priority than the /api
   # router above, so one domain serves both and the browser needs no CORS.

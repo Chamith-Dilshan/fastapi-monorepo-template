@@ -17,40 +17,27 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
-# ---- development dependencies ----
-FROM builder AS dev-builder
+# ---- development stage: includes test and static-analysis dependencies ----
+FROM builder AS dev
 
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --dev --no-install-project
+    uv sync --frozen --group dev --no-install-project
 
-# ---- development stage: reload server and test dependencies ----
-FROM python:3.14-slim AS dev
+COPY app ./app
+COPY tests ./tests
+COPY alembic ./alembic
+COPY alembic.ini ./
+COPY scripts ./scripts
 
-RUN useradd --create-home --uid 10001 app
-WORKDIR /app
-
-COPY --from=dev-builder /app/.venv /app/.venv
-COPY --chown=app:app pyproject.toml ./
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    COVERAGE_FILE=/tmp/.coverage \
-    RUFF_CACHE_DIR=/tmp/.ruff_cache \
-    PYTEST_ADDOPTS="-o cache_dir=/tmp/pytest-cache" \
-    WEB_CONCURRENCY=4
+    PYTHONDONTWRITEBYTECODE=1
 
-COPY --chown=app:app app ./app
-COPY --chown=app:app alembic ./alembic
-COPY --chown=app:app alembic.ini ./
-COPY --chown=app:app scripts ./scripts
-COPY --chown=app:app tests ./tests
-
-USER app
 EXPOSE 8000
 CMD ["fastapi", "dev", "--host", "0.0.0.0", "app/main.py"]
 
-# ---- production runtime: no uv, no build tooling, not root ----
-FROM python:3.14-slim AS runtime
+# ---- runtime stage: no uv, no build tooling, not root ----
+FROM python:3.14-slim
 
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
@@ -59,6 +46,8 @@ COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
+
+# gunicorn reads this natively as its default worker count.
     WEB_CONCURRENCY=4
 
 COPY --chown=app:app app ./app

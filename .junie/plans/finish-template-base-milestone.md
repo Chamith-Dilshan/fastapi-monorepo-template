@@ -266,7 +266,7 @@ The backend can encrypt values at rest and store files on local disk or S3/R2 be
 - Add a pinned RustFS service under the `storage` profile in the override, plus a RustFS integration marker and CI service.
 - Document all new settings in `.env.example`, and add tests for every acceptance case.
 
-### * Step 4: Background jobs, worker service and scheduler
+### ✓ Step 4: Background jobs, worker service and scheduler
 A Postgres-backed job queue runs in a `worker` container, with scheduled housekeeping.
 
 - T1.3:
@@ -281,8 +281,9 @@ A Postgres-backed job queue runs in a `worker` container, with scheduled houseke
   - Finished-job pruning (`JOB_RETENTION_DAYS`).
 - Remove the cron comment from `docker-compose.yml`.
 - Add tests for each acceptance case in T1.3 and T1.4.
+- Verification: Docker-backed tests pass (232 passed, 1 skipped) with 94.67% coverage; job-specific tests pass (33 passed), Pyrefly and Ruff pass, and the PostgreSQL 17 migration plus dev worker service are healthy.
 
-###   Step 5: Rate limiting and security hardening
+### * Step 5: Rate limiting and security hardening
 Sensitive routes are throttled across workers, and responses carry safe defaults.
 
 - T1.5:
