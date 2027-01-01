@@ -51,6 +51,7 @@ async def db_session(reset_database, db_engine) -> AsyncGenerator[AsyncSession]:
     # fixture uses — the parameter *name* must match the fixture name
     # exactly for pytest's injection to find it, so it can't be prefixed
     # with `_` the way an ordinary unused argument would be.
+    del reset_database
     session_factory = async_sessionmaker(
         bind=db_engine,
         autoflush=False,
@@ -156,7 +157,7 @@ def sent_codes(monkeypatch) -> list[dict]:
     stored in the clear."""
     sent: list[dict] = []
 
-    async def fake_send(self, *, to, purpose, code):
+    async def fake_send(_self, *, to, purpose, code):
         sent.append({"to": to, "purpose": purpose, "code": code})
 
     monkeypatch.setattr(

@@ -20,6 +20,13 @@ If you would like to add a new dependency, create a new [Discussion](https://git
 
 For detailed instructions on setting up your development environment, running the stack, linting, pre-commit hooks, and more, see the [Development Guide](development.md).
 
+### Pre-commit hooks
+
+Install the local Git hook with `make hooks`. Commits run Ruff linting and
+formatting plus file-safety checks on changed Python files, along with a
+project-wide Pyrefly check. Run `pre-commit run --all-files` to check the whole
+repository manually.
+
 ## Pull Requests
 
 When submitting a pull request:

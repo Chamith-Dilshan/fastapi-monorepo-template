@@ -1,12 +1,11 @@
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from app.api.v1 import admin, auth, oauth, users
+from app.api.v1 import admin, auth, files, oauth, users
 from app.core.config import settings
 from app.core.database import engine
 from app.core.exception_handlers import register_exception_handlers
@@ -19,8 +18,6 @@ from app.core.observability import configure_opentelemetry, configure_sentry
 configure_logging()
 configure_sentry()
 
-
-FRONTEND_DIR = Path(__file__).parent / "frontend"
 
 logger = get_logger("app.main")
 
@@ -78,6 +75,7 @@ app.include_router(auth.router)
 app.include_router(oauth.router)
 app.include_router(users.router)
 app.include_router(admin.router)
+app.include_router(files.router)
 
 # Exposes GET /metrics in Prometheus text format — request counts, latency
 # histograms, in-progress requests, by path/method/status. Always on:

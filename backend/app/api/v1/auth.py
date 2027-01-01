@@ -5,8 +5,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from app.core.config import settings
 from app.core.exceptions import InvalidOTPException, InvalidPasswordException
-from app.dependancies.database_dep import SessionDep
-from app.dependancies.security_dep import CurrentUser
+from app.dependencies.database_dep import SessionDep
+from app.dependencies.security_dep import CurrentUser
 from app.dtos.otp_dto import (
     EmailRequest,
     EmailVerifyConfirmRequest,
@@ -28,6 +28,7 @@ router = APIRouter(
     tags=["Auth"],
     prefix=f"{settings.API_V1_PREFIX}/auth",
 )
+
 
 # No `db.commit()` anywhere in this file, on purpose — app.core.database.get_db
 # owns the transaction boundary for the whole request. See its docstring.

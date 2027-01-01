@@ -4,9 +4,9 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 
 from app.core.config import settings
-from app.dependancies.database_dep import SessionDep
-from app.dependancies.rbac_dep import AdminUser, StaffUser
-from app.dependancies.security_dep import CurrentUser
+from app.dependencies.database_dep import SessionDep
+from app.dependencies.rbac_dep import AdminUser, StaffUser
+from app.dependencies.security_dep import CurrentUser
 from app.dtos.user_dto import (
     UserListResponse,
     UserResponse,
@@ -23,6 +23,7 @@ router = APIRouter(
 
 SkipQuery = Annotated[int, Query(ge=0)]
 LimitQuery = Annotated[int, Query(ge=1, le=100)]
+
 
 # Who can do what (enforced here for the role gate, and in UserService for
 # the "self or ..." rules that depend on *which* user is being touched):

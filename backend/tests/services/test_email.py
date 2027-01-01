@@ -118,7 +118,8 @@ def smtp_settings(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_smtp_sender_builds_a_multipart_message(monkeypatch, smtp_settings):
+@pytest.mark.usefixtures("smtp_settings")
+async def test_smtp_sender_builds_a_multipart_message(monkeypatch):
     send = AsyncMock()
     monkeypatch.setattr("aiosmtplib.send", send)
 
@@ -142,7 +143,8 @@ async def test_smtp_sender_builds_a_multipart_message(monkeypatch, smtp_settings
 
 
 @pytest.mark.asyncio
-async def test_smtp_sender_passes_connection_settings(monkeypatch, smtp_settings):
+@pytest.mark.usefixtures("smtp_settings")
+async def test_smtp_sender_passes_connection_settings(monkeypatch):
     send = AsyncMock()
     monkeypatch.setattr("aiosmtplib.send", send)
 
@@ -159,12 +161,14 @@ async def test_smtp_sender_passes_connection_settings(monkeypatch, smtp_settings
 
 
 @pytest.mark.asyncio
-async def test_smtp_failures_propagate_to_the_caller(monkeypatch, smtp_settings):
+@pytest.mark.usefixtures("smtp_settings")
+async def test_smtp_failures_propagate_to_the_caller(monkeypatch):
     monkeypatch.setattr("aiosmtplib.send", AsyncMock(side_effect=OSError("refused")))
     with pytest.raises(OSError, match="refused"):
         await SmtpEmailSender().send(to="a@example.com", subject="s", html_body="x")
 
 
-def test_provider_setting_can_select_smtp(monkeypatch, smtp_settings):
+@pytest.mark.usefixtures("smtp_settings")
+def test_provider_setting_can_select_smtp(monkeypatch):
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", "smtp")
     assert isinstance(get_email_sender(), SmtpEmailSender)

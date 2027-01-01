@@ -25,7 +25,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.core.exceptions import ForbiddenException
-from app.dependancies.security_dep import get_current_user_dep
+from app.dependencies.security_dep import get_current_user_dep
 from app.models.user import User, UserRole
 
 

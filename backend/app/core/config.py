@@ -42,6 +42,19 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
+    ENCRYPTION_KEYS: str = ""
+
+    STORAGE_PROVIDER: Literal["local", "s3"] = "local"
+    STORAGE_LOCAL_PATH: Path = Path("/tmp/app-storage")
+    S3_ENDPOINT_URL: str = ""
+    S3_REGION: str = "auto"
+    S3_BUCKET: str = ""
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+    MAX_UPLOAD_MB: int = 10
+    ALLOWED_UPLOAD_CONTENT_TYPES: str = "application/pdf,image/jpeg,image/png"
+    STORAGE_SIGNED_URL_EXPIRE_SECONDS: int = 300
+
     # Optional bootstrap admin, created by `python -m app.initial_data`
     # (run from scripts/prestart.sh). Both must be set for it to do
     # anything; see app/initial_data.py.
@@ -113,14 +126,6 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str | None = None
     # Must exactly match a redirect URI registered in Google Cloud Console.
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
-    # Langfuse doubles as the OTel-native eval harness backend (see
-    # PROJECT_BIBLE.md Section 10) — these are consumed once the
-    # agents/extraction packages exist, wired through here from day one so
-    # every service reads observability config from one place.
-    LANGFUSE_HOST: str | None = None
-    LANGFUSE_PUBLIC_KEY: str | None = None
-    LANGFUSE_SECRET_KEY: str | None = None
-
     model_config = SettingsConfigDict(
         # One shared `.env` at the repo root (the one docker compose reads),
         # with an optional `backend/.env` layered on top for running the
@@ -195,6 +200,35 @@ class Settings(BaseSettings):
                     "SMTP_TLS (STARTTLS) and SMTP_SSL (implicit TLS) are mutually exclusive."
                 )
         return self
+
+    @model_validator(mode="after")
+    def _require_credentials_for_the_selected_storage_provider(self) -> Self:
+        if self.STORAGE_PROVIDER == "s3":
+            if not self.S3_BUCKET:
+                raise ValueError("STORAGE_PROVIDER=s3 requires S3_BUCKET to be set.")
+            if bool(self.S3_ACCESS_KEY_ID) != bool(self.S3_SECRET_ACCESS_KEY):
+                raise ValueError(
+                    "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together."
+                )
+            if self.S3_ENDPOINT_URL and not (
+                self.S3_ACCESS_KEY_ID and self.S3_SECRET_ACCESS_KEY
+            ):
+                raise ValueError("S3_ENDPOINT_URL requires S3 access key credentials.")
+        if self.MAX_UPLOAD_MB < 1:
+            raise ValueError("MAX_UPLOAD_MB must be at least 1.")
+        if not 1 <= self.STORAGE_SIGNED_URL_EXPIRE_SECONDS <= 604800:
+            raise ValueError(
+                "STORAGE_SIGNED_URL_EXPIRE_SECONDS must be between 1 and 604800."
+            )
+        return self
+
+    @property
+    def allowed_upload_content_types(self) -> frozenset[str]:
+        return frozenset(
+            content_type.strip().lower()
+            for content_type in self.ALLOWED_UPLOAD_CONTENT_TYPES.split(",")
+            if content_type.strip()
+        )
 
     @property
     def database_url(self) -> URL:
