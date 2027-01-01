@@ -1,0 +1,47 @@
+# Development settings. Picked up automatically by a plain `docker compose up`;
+# deliberately NOT part of the production command.
+
+services:
+  db:
+    ports:
+      - "5432:5432"
+    environment:
+      TEST_DB: ${TEST_DB:-}
+    volumes:
+      - ./infra/db/10-create-test-db.sh:/docker-entrypoint-initdb.d/10-create-test-db.sh:ro
+
+  # A fake inbox. Everything the app "sends" in development lands here
+  # instead of reaching anyone: browse it at http://localhost:8025, or read
+  # it over its API (GET /api/v1/messages) — which is how end-to-end tests
+  # fetch one-time codes. Development only; never in docker-compose.yml.
+  mailpit:
+    image: axllent/mailpit:v1.31.4
+    restart: unless-stopped
+    ports:
+      - "8025:8025" # web UI + API
+      - "1025:1025" # SMTP
+
+  prestart:
+    environment:
+      ENVIRONMENT: local
+
+  backend:
+    build:
+      context: ./backend
+      target: dev
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mailpit
+    environment:
+      ENVIRONMENT: local
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS: "false"
+    # Code reload instead of gunicorn: edit ./backend/app and the server
+    # restarts. Tests are mounted so they can run inside the same container.
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
+    command: fastapi dev --host 0.0.0.0 app/main.py

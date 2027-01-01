@@ -18,7 +18,7 @@ from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
 from app.core.exceptions import UnauthorizedException
-from app.dependancies.database_dep import SessionDep
+from app.dependencies.database_dep import SessionDep
 from app.dtos.token_dto import OAuthExchangeRequest, Token
 from app.models.oauth_account import OAuthProvider
 from app.services.oauth_service import GoogleOAuthService, OAuthService

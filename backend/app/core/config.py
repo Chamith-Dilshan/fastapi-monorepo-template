@@ -113,14 +113,6 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str | None = None
     # Must exactly match a redirect URI registered in Google Cloud Console.
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
-    # Langfuse doubles as the OTel-native eval harness backend (see
-    # PROJECT_BIBLE.md Section 10) — these are consumed once the
-    # agents/extraction packages exist, wired through here from day one so
-    # every service reads observability config from one place.
-    LANGFUSE_HOST: str | None = None
-    LANGFUSE_PUBLIC_KEY: str | None = None
-    LANGFUSE_SECRET_KEY: str | None = None
-
     model_config = SettingsConfigDict(
         # One shared `.env` at the repo root (the one docker compose reads),
         # with an optional `backend/.env` layered on top for running the

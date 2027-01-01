@@ -7,7 +7,7 @@ from app.core.security import (
     decode_token,
     oauth2_scheme,
 )
-from app.dependancies.database_dep import SessionDep
+from app.dependencies.database_dep import SessionDep
 from app.models.user import User
 from app.services.user_service import UserService
 

@@ -21,11 +21,11 @@ FastAPI dispatches by the most specific matching exception type.
 
 import structlog
 from fastapi import FastAPI, status
-from fastapi.exceptions import HTTPException as StarletteHTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.exceptions import AppException
 from app.core.request_context import get_request_id

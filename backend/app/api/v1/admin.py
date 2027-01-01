@@ -4,8 +4,8 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from app.core.config import settings
-from app.dependancies.database_dep import SessionDep
-from app.dependancies.rbac_dep import AdminUser
+from app.dependencies.database_dep import SessionDep
+from app.dependencies.rbac_dep import AdminUser
 from app.dtos.audit_dto import AuditLogListResponse
 from app.services.audit_service import AuditService
 

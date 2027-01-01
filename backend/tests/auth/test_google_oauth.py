@@ -1,10 +1,17 @@
 import pytest
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.dtos.user_dto import UserCreateRequest
 from app.models.oauth_account import OAuthAccount, OAuthProvider
 from app.services.oauth_service import OAuthProfile, OAuthService
 from app.services.user_service import UserService
+
+
+@pytest.fixture(autouse=True)
+def _google_oauth_settings(monkeypatch):
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "test-google-client-secret")
 
 
 def _fake_profile(**overrides) -> OAuthProfile:

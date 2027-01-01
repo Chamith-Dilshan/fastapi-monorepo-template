@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,8 +18,6 @@ from app.core.observability import configure_opentelemetry, configure_sentry
 configure_logging()
 configure_sentry()
 
-
-FRONTEND_DIR = Path(__file__).parent / "frontend"
 
 logger = get_logger("app.main")
 

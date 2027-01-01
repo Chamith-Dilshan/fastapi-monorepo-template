@@ -20,6 +20,10 @@ If you would like to add a new dependency, create a new [Discussion](https://git
 
 For detailed instructions on setting up your development environment, running the stack, linting, pre-commit hooks, and more, see the [Development Guide](development.md).
 
+### Pre-commit hooks
+
+Install the local Git hook with `make hooks`, then run `pre-commit run --all-files` to check the repository manually.
+
 ## Pull Requests
 
 When submitting a pull request:
