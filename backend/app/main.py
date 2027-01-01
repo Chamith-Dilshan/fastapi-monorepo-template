@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from app.api.v1 import admin, auth, oauth, users
+from app.api.v1 import admin, auth, files, oauth, users
 from app.core.config import settings
 from app.core.database import engine
 from app.core.exception_handlers import register_exception_handlers
@@ -75,6 +75,7 @@ app.include_router(auth.router)
 app.include_router(oauth.router)
 app.include_router(users.router)
 app.include_router(admin.router)
+app.include_router(files.router)
 
 # Exposes GET /metrics in Prometheus text format — request counts, latency
 # histograms, in-progress requests, by path/method/status. Always on:

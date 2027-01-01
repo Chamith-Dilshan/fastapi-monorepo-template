@@ -99,3 +99,21 @@ def test_smtp_starttls_and_implicit_tls_are_mutually_exclusive():
     # Either one alone, or neither (Mailpit), is fine.
     make(EMAIL_PROVIDER="smtp", SMTP_HOST="h", SMTP_TLS=False, SMTP_SSL=True)
     make(EMAIL_PROVIDER="smtp", SMTP_HOST="h", SMTP_TLS=False, SMTP_SSL=False)
+
+
+def test_s3_storage_requires_bucket_and_complete_endpoint_credentials():
+    with pytest.raises(ValidationError, match="S3_BUCKET"):
+        make(STORAGE_PROVIDER="s3")
+    with pytest.raises(ValidationError, match="must be set together"):
+        make(STORAGE_PROVIDER="s3", S3_BUCKET="files", S3_ACCESS_KEY_ID="key")
+    with pytest.raises(ValidationError, match="S3_ENDPOINT_URL requires"):
+        make(STORAGE_PROVIDER="s3", S3_BUCKET="files", S3_ENDPOINT_URL="http://s3")
+
+
+def test_allowed_upload_content_types_are_normalized():
+    configured = make(ALLOWED_UPLOAD_CONTENT_TYPES="application/pdf, image/png,")
+
+    assert configured.allowed_upload_content_types == {
+        "application/pdf",
+        "image/png",
+    }

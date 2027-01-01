@@ -5,7 +5,7 @@ sessionId: session-261230-051247-158y
 # Status Report
 
 ### How to read this
-Each spec task is marked **Done**, **Partly done** or **Not started**. Grades come from the code on disk, not the README. No code was changed.
+This is the initial repository audit, captured before implementation began. Delivery-step headers below track work completed since then.
 
 ### Already in place (outside the spec's task list)
 Async FastAPI with routes → services → repositories layering; JWT access tokens and rotating refresh tokens (`family_id`, reuse detection); email OTP verification, password reset and 2FA; Google OAuth; RBAC (`AdminUser`, `StaffUser`); `record_audit_event` plus the `audit_logs` table; structlog, Sentry, OTel and `/metrics`; `/health` and `/health/ready`; Alembic plus `prestart.sh`; first-admin bootstrap; `python -m app.cleanup`; multi-stage non-root backend `Dockerfile`; Traefik overlay that routes only `/api`; a pytest suite with a 90% coverage gate.
@@ -23,7 +23,7 @@ Async FastAPI with routes → services → repositories layering; JWT access tok
 | Task | Status | Evidence / gap |
 |---|---|---|
 | T1.1 Encryption helper | Not started | No `core/encryption.py`. `cryptography` is only a transitive dependency. |
-| T1.2 Storage | Not started | No `core/storage/`, no `boto3`, no MinIO service. |
+| T1.2 Storage | Not started | No `core/storage/`, no `boto3`, no RustFS integration service. |
 | T1.3 Background jobs | Not started | No `jobs` table, registry or worker service. |
 | T1.4 Scheduler | Not started | The `app.cleanup` command exists, but it runs only from cron. |
 | T1.5 Rate limiting | Not started | — |
@@ -91,6 +91,8 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
 
 **Out of scope (deferred to Phase 2):** T1.7, T1.8, T2.1–T2.5, T3.1–T3.4, T4.6–T4.10, T5.2, the full T6.3 docs set.
 
+**Explicit exclusion:** Redis and caching are not part of this milestone. Jobs, schedules, and rate limiting use PostgreSQL as planned.
+
 ### Functional Requirements
 - `cp .env.example .env && docker compose up --build` starts **db, prestart, backend, worker, mailpit and frontend**, and all report healthy.
   - Backend at `localhost:8000/health/ready`.
@@ -113,6 +115,8 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
 - **Docker-first dev loop.** Add a `dev` target to `backend/Dockerfile` (dev dependency group plus `tests/`). `docker-compose.override.yml` builds that target and bind-mounts `./backend/app` and `./backend/tests`. `make test` runs `docker compose run --rm backend pytest --cov` against `app_test`. The production stage stays lean.
 - **Postgres pg17** everywhere (compose, CI service, later `pg_dump`). Switching from pg19 needs a fresh `db-data` volume.
 - **Remove the Langfuse settings** (the spec excludes them; the agent repo re-adds them).
+- **No Redis or cache layer** in Phase 1; PostgreSQL remains the backing service for jobs and rate limiting.
+- **RustFS** is the pinned, Apache-2.0 local S3-compatible integration target; use dedicated test credentials, not application S3 credentials.
 - **Frontend runs as a compose service.** In dev it runs `pnpm dev` with a bind mount; in prod it uses the standalone multi-stage image. `API_URL=http://backend:8000` is server-only, so the browser reaches the backend only through the BFF proxy.
 - **Worker reuses the backend image** with `command: python -m app.worker`, in both the base compose and dev.
 
@@ -189,7 +193,7 @@ After every stage, the agent:
 - Fresh `.env` from `.env.example` → `/health/ready` returns 200, and a registration email appears in Mailpit.
 - Alembic `upgrade head → downgrade base → upgrade head` and `alembic check` pass.
 - Encryption: round trip, key rotation, and tampered tokens rejected.
-- Storage: the same tests pass on local disk and on MinIO; invalid keys are rejected.
+- Storage: the same tests pass on local disk and on RustFS; invalid keys are rejected.
 - Jobs:
   - two workers never claim the same job;
   - retries back off and end `dead`;
@@ -248,7 +252,7 @@ Every PR runs the same gates a developer runs locally, including migration round
 - T5.1: a CI step running `alembic upgrade head → downgrade base → upgrade head` and `alembic check`, plus a pytest test asserting every migration has both upgrade and downgrade bodies.
 - Verify: `pre-commit run --all-files` passes; the migration round-trip passes locally in Docker.
 
-### * Step 3: Encrypted secrets and storage abstraction
+### ✓ Step 3: Encrypted secrets and storage abstraction
 The backend can encrypt values at rest and store files on local disk or S3/R2 behind one interface.
 
 - T1.1: add `cryptography`.
@@ -259,10 +263,10 @@ The backend can encrypt values at rest and store files on local disk or S3/R2 be
   - `core/storage/base.py`, `local.py` (HMAC-signed URLs through an app route) and `s3.py` (`asyncio.to_thread`, SigV4).
   - Key validation.
   - `stored_files` model and migration, `FileService` (`MAX_UPLOAD_MB`, allowed content types), and `api/v1/files.py` (upload, signed URL, soft delete).
-- Add a `minio` service under the `storage` profile in the override, plus a MinIO integration marker and CI service.
+- Add a pinned RustFS service under the `storage` profile in the override, plus a RustFS integration marker and CI service.
 - Document all new settings in `.env.example`, and add tests for every acceptance case.
 
-###   Step 4: Background jobs, worker service and scheduler
+### * Step 4: Background jobs, worker service and scheduler
 A Postgres-backed job queue runs in a `worker` container, with scheduled housekeeping.
 
 - T1.3:
