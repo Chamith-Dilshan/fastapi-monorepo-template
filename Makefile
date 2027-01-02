@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install up down logs migrate migration format lint test build hooks clean
+.PHONY: help install up down logs migrate migration format lint frontend-format-check frontend-typecheck frontend-test frontend-e2e client test build hooks clean
 
 COMPOSE ?= docker compose
 
@@ -12,7 +12,12 @@ help:
 	  'migrate    Apply database migrations' \
 	  'migration  Create a migration (set message="...")' \
 	  'format     Format backend code' \
+	  'frontend-format-check  Check frontend formatting' \
 	  'lint       Run backend and frontend lint checks' \
+	  'frontend-typecheck     Typecheck frontend' \
+	  'frontend-test          Run frontend unit tests' \
+	  'frontend-e2e           Run frontend browser tests' \
+	  'client     Export OpenAPI and regenerate the frontend client' \
 	  'test       Run backend tests with coverage in Docker' \
 	  'build      Build Compose images' \
 	  'hooks      Install the pre-commit Git hook' \
@@ -38,12 +43,28 @@ migration:
 	$(COMPOSE) run --rm backend alembic revision --autogenerate -m "$(message)"
 
 format:
-	$(COMPOSE) run --rm backend ruff check --fix app tests
-	$(COMPOSE) run --rm backend ruff format app tests
+	$(COMPOSE) run --rm backend ruff check --fix app tests scripts
+	$(COMPOSE) run --rm backend ruff format app tests scripts
+
+frontend-format-check:
+	cd frontend && pnpm exec prettier --check .
+
+frontend-typecheck:
+	cd frontend && pnpm exec tsc --noEmit
+
+frontend-test:
+	cd frontend && pnpm exec vitest run
+
+frontend-e2e:
+	cd frontend && pnpm exec playwright test
+
+client:
+	uv run --project backend python backend/scripts/export_openapi.py
+	cd frontend && pnpm exec openapi-ts
 
 lint:
-	$(COMPOSE) run --rm backend ruff check app tests
-	$(COMPOSE) run --rm backend ruff format --check app tests
+	$(COMPOSE) run --rm backend ruff check app tests scripts
+	$(COMPOSE) run --rm backend ruff format --check app tests scripts
 	$(COMPOSE) run --rm backend pyrefly check
 	cd frontend && pnpm lint
 

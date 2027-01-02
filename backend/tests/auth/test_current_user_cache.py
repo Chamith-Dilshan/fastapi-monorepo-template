@@ -36,8 +36,12 @@ async def test_repeated_current_user_request_avoids_a_user_query(
         cache_key = f"cache:user:v1:{user.id}"
         cached_user = await redis_cache.client.get(cache_key)
         assert cached_user is not None
-        assert "hashed_password" not in cached_user
-        assert user.hashed_password not in cached_user
+        cached_user_text = (
+            cached_user.decode() if isinstance(cached_user, bytes) else cached_user
+        )
+        assert "hashed_password" not in cached_user_text
+        assert user.hashed_password is not None
+        assert user.hashed_password not in cached_user_text
         assert 1 <= await redis_cache.client.ttl(cache_key) <= 60
     finally:
         event.remove(db_engine.sync_engine, "before_cursor_execute", capture_statement)

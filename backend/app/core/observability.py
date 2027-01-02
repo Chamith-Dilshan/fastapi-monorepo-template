@@ -41,7 +41,6 @@ def configure_sentry() -> None:
         dsn=str(settings.SENTRY_DSN),
         environment=settings.ENVIRONMENT,
         release=settings.APP_VERSION,
-        enable_tracing=True,
         # Traces are cheap to sample down; errors are always sent.
         traces_sample_rate=0.1,
     )
