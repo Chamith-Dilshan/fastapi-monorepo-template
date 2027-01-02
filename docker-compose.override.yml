@@ -15,7 +15,7 @@ services:
   # it over its API (GET /api/v1/messages) — which is how end-to-end tests
   # fetch one-time codes. Development only; never in docker-compose.yml.
   mailpit:
-    image: axllent/mailpit:v1.31.4
+    image: axllent/mailpit:v1.35
     restart: unless-stopped
     ports:
       - "8025:8025" # web UI + API
@@ -63,8 +63,25 @@ services:
       - python -m app.worker
       - /app/app
 
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    ports:
+      - "3000:3000"
+    environment:
+      API_URL: http://backend:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    command:
+      - sh
+      - -c
+      - pnpm install --frozen-lockfile && pnpm dev --hostname 0.0.0.0
+
   rustfs:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     profiles: [storage]
     command: /data
     environment:
@@ -75,8 +92,8 @@ services:
       RUSTFS_CONSOLE_ENABLE: "true"
       RUSTFS_OBS_LOG_DIRECTORY: /tmp/rustfs/logs
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - rustfs-data:/data
     healthcheck:

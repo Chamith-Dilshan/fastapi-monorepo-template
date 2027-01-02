@@ -2,8 +2,8 @@
 #   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 #
 # Needs DOMAIN and ACME_EMAIL in `.env`, and DNS for DOMAIN pointing at this
-# host. Only /api is routed to the backend — /health and /metrics are never
-# reachable from outside; Prometheus scrapes them over the internal network.
+# host. Browser traffic reaches the frontend and /api reaches the backend;
+# /health and /metrics stay private on the internal network.
 #
 # Deploying through Coolify instead? Coolify runs its own proxy, so use only
 # docker-compose.yml there and let Coolify attach the domain; this file's
@@ -11,7 +11,7 @@
 
 services:
   traefik:
-    image: traefik:v3.7
+    image: traefik:v3.8.3
     restart: always
     logging:
       driver: json-file
@@ -50,6 +50,7 @@ services:
       - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-backend.rule=Host(`${DOMAIN}`) && PathPrefix(`/api`)
       - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-backend.entrypoints=websecure
       - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-backend.tls.certresolver=letsencrypt
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-backend.priority=100
       - traefik.http.services.${COMPOSE_PROJECT_NAME:-app}-backend.loadbalancer.server.port=8000
     environment:
       ENVIRONMENT: production
@@ -73,9 +74,19 @@ services:
     environment:
       ENVIRONMENT: production
 
-  # When the Next.js frontend lands, it joins `traefik-public` the same way,
-  # with a router for Host(`${DOMAIN}`) at a *lower* priority than the /api
-  # router above, so one domain serves both and the browser needs no CORS.
+  frontend:
+    networks:
+      - default
+      - traefik-public
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-frontend.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-frontend.entrypoints=websecure
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-frontend.tls.certresolver=letsencrypt
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-frontend.priority=1
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME:-app}-frontend.service=${COMPOSE_PROJECT_NAME:-app}-frontend
+      - traefik.http.services.${COMPOSE_PROJECT_NAME:-app}-frontend.loadbalancer.server.port=3000
 
 volumes:
   traefik-certificates:

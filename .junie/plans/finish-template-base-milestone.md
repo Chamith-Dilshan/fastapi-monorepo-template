@@ -73,7 +73,7 @@ Async FastAPI with routes → services → repositories layering; JWT access tok
 
 ### Bugs and drift found during the check
 - **Production image can't start:** the `Dockerfile` CMD uses `uvicorn_worker.UvicornWorker`, but `uvicorn-worker` isn't a dependency.
-- **Postgres version drift:** `docker-compose.yml` uses `pgvector/pgvector:pg19`, while the spec fixes `pg17` (and T1.8 needs a matching `pg_dump`).
+- **Postgres version change:** the initial plan targeted pg17; the requested runtime is now `pgvector/pgvector:pg19` in Compose and CI. Existing pg17 data volumes are not compatible with pg19.
 - **Dead code and leftover files:** `backend/app/emails/email-templates/*` (unused; `renderer.py` uses `templates/`), `backend/app/core/db_init.py` (never imported), `backend/test_main.http`, `FRONTEND_DIR` in `main.py` plus `backend/app/frontend/` in `.gitignore`, `LANGFUSE_*` settings (the spec excludes Langfuse), `scripts/makefile`, the starter SVGs in `frontend/public/`.
 
 ### Summary
@@ -87,7 +87,7 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
 - **Phase 2 – Rest of the template spec:** planned as a follow-up once v0.1.0 is tagged (see the Phase 2 Roadmap tab).
 
 ### Scope
-**In scope (Phase 1):** T6.2, T0.1–T0.5, T1.1–T1.6, T4.1–T4.5, T5.1, T5.3, T5.4, a v0.1.0 README (T6.1 for what exists), T6.4 housekeeping, the `uvicorn-worker` fix, Postgres pinned to pg17, and removal of the dead files listed in the Status Report.
+**In scope (Phase 1):** T6.2, T0.1–T0.5, T1.1–T1.6, T4.1–T4.5, T5.1, T5.3, T5.4, a v0.1.0 README (T6.1 for what exists), T6.4 housekeeping, the `uvicorn-worker` fix, Postgres pinned to pg19, frontend versions from `frontend/package.json`, Node `26.15.1` in CI and `node:26.15.1-trixie` for the frontend image, and removal of the dead files listed in the Status Report.
 
 **Out of scope (deferred to Phase 2):** T1.7, T1.8, T2.1–T2.5, T3.1–T3.4, T4.6–T4.10, T5.2, the full T6.3 docs set.
 
@@ -113,12 +113,14 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
 
 ### Key Decisions
 - **Docker-first dev loop.** Add a `dev` target to `backend/Dockerfile` (dev dependency group plus `tests/`). `docker-compose.override.yml` builds that target and bind-mounts `./backend/app` and `./backend/tests`. `make test` runs `docker compose run --rm backend pytest --cov` against `app_test`. The production stage stays lean.
-- **Postgres pg17** everywhere (compose, CI service, later `pg_dump`). Switching from pg19 needs a fresh `db-data` volume.
+- **Postgres pg19** everywhere (compose, CI service, and future `pg_dump`). The existing pg17 `db-data` volume cannot be opened by pg19. The user confirmed there is no production data and approved replacing development data; do not remove volumes automatically—the user will run the reset commands manually after reviewing the changes.
+- **Traefik** uses the requested pinned image `traefik:v3.8.3`.
 - **Remove the Langfuse settings** (the spec excludes them; the agent repo re-adds them).
 - **Redis in Step 5:** use the `limits` async API with `redis-py` Redis storage for distributed rate limiting; do not use SlowAPI. Prefix limiter keys with `rl:` and cache keys with `cache:`. Redis is private in Compose and CI.
 - **Failure behavior and data boundaries:** rate limiting falls back to in-memory counters if Redis fails. Cache current-user lookup data for 60 seconds without the password hash; write requests always load the user from PostgreSQL. Invalidate changed users only after their transaction commits. Cache misses/errors fall back to PostgreSQL. Never cache tokens, OTPs, or other codes. Jobs and schedules continue to use PostgreSQL.
 - **Rate-limit transaction behavior:** remove the planned PostgreSQL `rate_limit_counters` table and its cleanup job. Persist failed OTP attempt counts through an explicit `InvalidOTPException.persist_on_error` policy handled by `get_db`; services and repositories still do not commit. Cover this rollback boundary with a regression test.
 - **RustFS** is the pinned, Apache-2.0 local S3-compatible integration target; use dedicated test credentials, not application S3 credentials.
+- **Frontend runtime versions:** use the dependency versions and `pnpm@12.31.0` declared in `frontend/package.json`; CI uses Node `26.15.1`, and the frontend image uses `node:26.15.1-trixie`.
 - **Frontend runs as a compose service.** In dev it runs `pnpm dev` with a bind mount; in prod it uses the standalone multi-stage image. `API_URL=http://backend:8000` is server-only, so the browser reaches the backend only through the BFF proxy.
 - **Worker reuses the backend image** with `command: python -m app.worker`, in both the base compose and dev.
 
@@ -157,7 +159,7 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
 graph LR
   Browser --> Frontend
   Frontend -->|BFF proxy| Backend
-  Backend --> DB[(Postgres 17)]
+  Backend --> DB[(Postgres 19)]
   Worker --> DB
   Backend -->|enqueue| DB
   Backend -->|rate limits rl:| Redis[(Private Redis)]
@@ -169,7 +171,7 @@ graph LR
 ```
 
 ### Risks
-- The pg19 → pg17 downgrade can't reuse the existing volume. Mitigation: document `docker compose down -v` for dev.
+- The pg17 → pg19 upgrade can't reuse the existing volume. Preserve data first or get explicit approval before creating a fresh dev volume; never run pg19 against the existing pg17 volume.
 - `make` on Windows needs Git Bash or WSL. Mitigation: the README also lists the raw `docker compose` commands.
 - Next.js 16 names (the interception file, `output: "standalone"`) must be checked against the bundled docs.
 - `croniter` or `boto3` may fail on Python 3.14. Fallbacks as defined in the spec: fixed intervals for the scheduler; report anything else.
@@ -237,7 +239,7 @@ A fresh clone runs `docker compose up --build` with a working dev and prod backe
 - T6.2: add root `AGENTS.md` (conventions, layering, commands, never-do list) and a `CLAUDE.md` that points to it.
 - T0.1: remove `docker-compose.override.yml` and `.gitkeep` from `.gitignore` and commit the override. Switch to `fastapi dev --host 0.0.0.0`, mount `backend/tests`, and build the new `dev` Dockerfile target.
 - Add `uvicorn-worker` with `uv add` so the production gunicorn CMD starts. Tidy the `ENV` block in `backend/Dockerfile`.
-- Pin `pgvector/pgvector:pg17` in `docker-compose.yml`.
+- Pin `pgvector/pgvector:pg19` in `docker-compose.yml` and the CI database service.
 - T0.3: rename `app/dependancies` to `app/dependencies` and update all imports.
 - Remove dead code:
   - `app/emails/email-templates/`, `app/core/db_init.py`, `backend/test_main.http`;
@@ -252,7 +254,7 @@ Every PR runs the same gates a developer runs locally, including migration round
 
 - T0.5: `.pre-commit-config.yaml` (ruff --fix, ruff format, pyrefly, EOF and whitespace fixers, large-file check, private-key detector), a `make hooks` target, and a note in `CONTRIBUTING.md`. Black is removed (user decision: Ruff is the only formatter).
 - T0.4: `.github/workflows/ci.yml`:
-  - `backend` job: pg17 service, `setup-uv`, ruff check, ruff format `--check`, pyrefly, pytest, with random secrets;
+  - `backend` job: pg19 service, `setup-uv`, ruff check, ruff format `--check`, pyrefly, pytest, with random secrets;
   - `frontend` job: lint and build for now;
   - `docker` job: build the backend image;
   - uv and pnpm caches, plus concurrency cancel.
@@ -312,25 +314,26 @@ Sensitive routes are throttled across workers with Redis, OTP attempts survive r
 - Add tests proving a repeated current-user request avoids a user query, a deactivated user is refused immediately after committed invalidation, a write request reads PostgreSQL, and a rate-limited request performs no database query; retain tests for each other acceptance case.
 - Verification: Docker backend suite: 257 passed, 1 skipped, 93.98% coverage; Ruff lint/format and Pyrefly pass; backend, PostgreSQL, Redis, Mailpit and worker are healthy in Compose.
 
-### * Step 6: Frontend foundation, generated client and frontend container
+### ✓ Step 6: Frontend foundation, generated client and frontend container
 The Next.js app is a clean, typed foundation running as a compose service, with a generated API client.
 
 - Read `frontend/AGENTS.md` and `node_modules/next/dist/docs/` first.
 - T4.1:
-  - shadcn/ui, Tailwind 4 tokens with `next-themes`, TanStack Query, RHF + Zod, lucide, sonner, date-fns, and Vitest with Testing Library.
+  - shadcn/ui, Tailwind 4 tokens, TanStack Query, Zod, lucide, and Vitest with Testing Library. Defer `react-hook-form`, `@hookform/resolvers`, `sonner`, and `date-fns` until needed, per user decision. Defer `next-themes`; use the global CSS/Tailwind theme strategy unless the user later requests a theme provider.
   - `typecheck` and `test` scripts.
   - The folder structure from the spec, and Zod-validated `src/lib/env.ts`.
   - Remove the starter page and the SVGs in `public/`.
-  - `/` redirect; `frontend/.env.example` and a README section.
+  - Keep the working foundation landing page at `/`; defer the auth-aware root redirect until the Step 7 login/dashboard destinations exist. Add `frontend/.env.example` and a README section.
 - T4.2: `backend/scripts/export_openapi.py`, `openapi-ts.config.ts` generating `src/client/` (base URL = BFF proxy), `make client`, and a CI diff check.
 - T5.3:
   - `output: "standalone"` and a multi-stage non-root `frontend/Dockerfile` with a health check.
+  - Use `node:26.15.1-trixie` as the frontend image base; CI uses Node `26.15.1` and pnpm `12.31.0` to match `frontend/package.json`.
   - A `frontend` service in `docker-compose.yml` (`API_URL=http://backend:8000`), plus a dev override running `pnpm dev`.
   - A Traefik router for `Host(${DOMAIN})` at lower priority than `/api`.
   - Add the frontend image build to the CI `docker` job.
 - Extend the Makefile and CI frontend job with `typecheck` and `test`. Verify that the full stack is healthy in Docker.
 
-###   Step 7: BFF authentication, auth pages, app shell and v0.1.0 release
+### * Step 7: BFF authentication, auth pages, app shell and v0.1.0 release
 Users sign in through httpOnly cookies, use the role-aware shell, and the base milestone is tagged v0.1.0.
 
 - T4.3:
@@ -340,7 +343,7 @@ Users sign in through httpOnly cookies, use the role-aware shell, and the base m
   - Route protection with validated `next`.
   - `/auth/callback` matching `oauth.py`.
 - T4.4: `/login` (with the 2FA step), `/register`, `/verify-email` (cooldown), `/forgot-password` and `/reset-password`. Validation mirrors `backend/app/dtos/`; errors are mapped from `exception_handlers.py`, including 429 `Retry-After`.
-- T4.5: `(app)/layout.tsx` with sidebar/drawer, top bar, theme toggle and user menu; role-based navigation; `useCurrentUser`; an `/admin/*` guard; a `/dashboard` placeholder; and not-found, error and loading UI.
+- T4.5: `(app)/layout.tsx` with sidebar/drawer, top bar, user menu and theme styling via the global CSS/Tailwind strategy; defer a theme provider or toggle until requested. Include role-based navigation, `useCurrentUser`, an `/admin/*` guard, a `/dashboard` placeholder, the root redirect once auth destinations exist, and not-found, error and loading UI.
 - Component and unit tests for each piece.
 - Release:
   - T5.4: release workflow pushing images to GHCR on `v*` tags, plus `.github/dependabot.yml`.

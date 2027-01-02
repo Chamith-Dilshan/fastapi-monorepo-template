@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        image: pgvector/pgvector:pg17
+        image: pgvector/pgvector:pg19
         env:
           POSTGRES_DB: app
           POSTGRES_USER: postgres
@@ -26,7 +26,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7.4.2-alpine
+        image: redis:8.8.6-trixie
         ports:
           - 6379:6379
         options: >-
@@ -72,11 +72,11 @@ jobs:
 
       - name: Ruff check
         working-directory: backend
-        run: uv run ruff check app tests
+        run: uv run ruff check app tests scripts
 
       - name: Ruff format check
         working-directory: backend
-        run: uv run ruff format --check app tests
+        run: uv run ruff format --check app tests scripts
 
       - name: Pyrefly
         working-directory: backend
@@ -116,7 +116,7 @@ jobs:
             --env RUSTFS_CONSOLE_ADDRESS=:9001 \
             --env RUSTFS_CONSOLE_ENABLE=true \
             --env RUSTFS_OBS_LOG_DIRECTORY=/tmp/rustfs/logs \
-            rustfs/rustfs:1.0.7 /data
+            rustfs/rustfs:1.1.0 /data
           for attempt in $(seq 1 30); do
             if python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:9000/health', timeout=2)"; then
               exit 0
@@ -151,27 +151,66 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+          python-version: "3.14"
+
       - uses: pnpm/action-setup@v4
         with:
-          version: 12.8.1
+          version: 12.31.0
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26.15.1
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install backend dependencies for OpenAPI export
+        run: uv sync --project backend --locked
+
+      - name: Export backend OpenAPI schema
+        run: uv run --project backend python backend/scripts/export_openapi.py
 
       - name: Install frontend dependencies
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      - name: Generate frontend API client
+        working-directory: frontend
+        run: pnpm exec openapi-ts
+
+      - name: Check generated API client is current
+        run: |
+          if [ -n "$(git status --porcelain -- frontend/openapi.json frontend/src/client)" ]; then
+            git status --short -- frontend/openapi.json frontend/src/client
+            exit 1
+          fi
+
       - name: Lint frontend
         working-directory: frontend
         run: pnpm lint
 
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: pnpm exec tsc --noEmit
+
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: pnpm exec vitest run
+
       - name: Build frontend
         working-directory: frontend
         run: pnpm build
+
+      - name: Install Playwright browsers
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps
+
+      - name: Run frontend browser tests
+        working-directory: frontend
+        run: pnpm exec playwright test
 
   docker:
     runs-on: ubuntu-latest
@@ -184,6 +223,12 @@ jobs:
         with:
           context: ./backend
           file: ./backend/Dockerfile
+          push: false
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
           push: false
 
   security:
@@ -207,11 +252,11 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 12.8.1
+          version: 12.31.0
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26.15.1
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
