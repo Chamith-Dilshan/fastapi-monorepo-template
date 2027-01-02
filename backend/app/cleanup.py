@@ -21,14 +21,18 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import Delete, delete
+from sqlalchemy import Delete, delete, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.models.models  # noqa: F401 (registers every model with the ORM)
 from app.core.audit import record_audit_event
 from app.core.config import settings
-from app.core.database import AsyncSessionFactory
+from app.core.database import (
+    AsyncSessionFactory,
+    commit_and_invalidate_users,
+    mark_user_cache_invalidation,
+)
 from app.core.logging import configure_logging, get_logger
 from app.models.audit_log import AuditLog
 from app.models.otp_code import OTPCode
@@ -62,14 +66,22 @@ async def run_cleanup(session: AsyncSession) -> dict[str, int]:
         session, delete(OTPCode).where(OTPCode.expires_at < now - _GRACE)
     )
 
+    unverified_cutoff = now - timedelta(days=settings.UNVERIFIED_USER_TTL_DAYS)
+    unverified_user_ids = list(
+        await session.scalars(
+            select(User.id).where(
+                User.is_verified.is_(False), User.created_at < unverified_cutoff
+            )
+        )
+    )
     removed["unverified_users"] = await _delete(
         session,
         delete(User).where(
-            User.is_verified.is_(False),
-            User.created_at < now - timedelta(days=settings.UNVERIFIED_USER_TTL_DAYS),
+            User.is_verified.is_(False), User.created_at < unverified_cutoff
         ),
     )
     if removed["unverified_users"]:
+        mark_user_cache_invalidation(session, unverified_user_ids)
         # Deleting accounts in bulk is worth a trace of its own.
         await record_audit_event(
             session,
@@ -97,7 +109,7 @@ async def _main() -> None:
     # A script, not a request: it owns its transaction, like initial_data.
     async with AsyncSessionFactory() as session:
         removed = await run_cleanup(session)
-        await session.commit()
+        await commit_and_invalidate_users(session)
     logger.info("cleanup_finished", **removed)
 
 

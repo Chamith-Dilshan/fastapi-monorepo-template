@@ -7,8 +7,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.base import Base
+from app.core.cache import redis_cache
 from app.core.config import settings
-from app.core.database import get_db
+from app.core.database import commit_and_invalidate_users, get_db
 from app.core.security import get_password_hash
 from app.main import app
 
@@ -17,6 +18,12 @@ from app.main import app
 # every table without this file needing to list them.
 from app.models import models as _all_models  # noqa: F401
 from app.models.user import User, UserRole
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _close_redis_cache_for_test_loop():
+    yield
+    await redis_cache.close()
 
 
 @pytest_asyncio.fixture
@@ -65,7 +72,13 @@ async def db_session(reset_database, db_engine) -> AsyncGenerator[AsyncSession]:
 @pytest_asyncio.fixture
 async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient]:
     async def override_get_db() -> AsyncGenerator[AsyncSession]:
-        yield db_session
+        try:
+            yield db_session
+            await commit_and_invalidate_users(db_session)
+        except Exception as exc:
+            if getattr(exc, "persist_on_error", False):
+                await commit_and_invalidate_users(db_session)
+            raise
 
     app.dependency_overrides[get_db] = override_get_db
     try:
@@ -148,6 +161,12 @@ def _no_resend_cooldown(monkeypatch):
     silently do nothing. Off by default; tests of the cooldown itself turn
     it back on."""
     monkeypatch.setattr(settings, "OTP_RESEND_COOLDOWN_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
+def _disable_rate_limits(monkeypatch):
+    """Keep ordinary API tests independent of counters shared in Redis."""
+    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
 
 
 @pytest.fixture

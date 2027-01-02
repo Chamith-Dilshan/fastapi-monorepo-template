@@ -15,6 +15,7 @@ from app.core.exceptions import (
     ForbiddenException,
     InvalidOTPException,
     NotFoundException,
+    TooManyRequestsException,
     ValidationException,
 )
 
@@ -46,6 +47,10 @@ def _build_app() -> FastAPI:
     @app.get("/otp")
     async def otp():
         raise InvalidOTPException()
+
+    @app.get("/rate-limited")
+    async def rate_limited():
+        raise TooManyRequestsException(30)
 
     @app.get("/db")
     async def db():
@@ -126,6 +131,15 @@ async def test_plain_http_exception_is_wrapped_and_keeps_its_headers(http):
     assert response.headers["www-authenticate"] == "Bearer"
     assert response.json()["error"]["code"] == "unauthorized"
     assert response.json()["error"]["message"] == "Nope"
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_exception_carries_retry_and_remaining_headers(http):
+    response = await http.get("/rate-limited")
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "30"
+    assert response.headers["x-ratelimit-remaining"] == "0"
+    assert response.json()["error"]["code"] == "rate_limited"
 
 
 @pytest.mark.asyncio

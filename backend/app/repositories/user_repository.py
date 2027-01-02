@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import mark_user_cache_invalidation
 from app.models.user import User
 
 
@@ -63,6 +64,7 @@ class UserRepository:
         self,
         user: User,
     ) -> None:
+        mark_user_cache_invalidation(self.db, (user.id,))
         await self.db.delete(user)
         await self.db.flush()
 
@@ -70,6 +72,7 @@ class UserRepository:
         self,
         user: User,
     ) -> User:
+        mark_user_cache_invalidation(self.db, (user.id,))
         await self.db.flush()
         await self.db.refresh(user)
 

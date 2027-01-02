@@ -6,7 +6,7 @@ from sqlalchemy.engine import CursorResult
 
 from app.cleanup import run_cleanup
 from app.core.config import settings
-from app.core.database import AsyncSessionFactory
+from app.core.database import AsyncSessionFactory, commit_and_invalidate_users
 from app.core.logging import get_logger
 from app.jobs.registry import JobContext, job
 from app.models.job import Job, JobStatus
@@ -18,7 +18,7 @@ logger = get_logger("app.jobs.tasks")
 async def cleanup_task(_context: JobContext, _payload: dict[str, Any]) -> None:
     async with AsyncSessionFactory() as session:
         removed = await run_cleanup(session)
-        await session.commit()
+        await commit_and_invalidate_users(session)
     logger.info("cleanup_job_finished", **removed)
 
 

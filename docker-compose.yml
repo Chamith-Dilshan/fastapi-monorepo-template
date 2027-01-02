@@ -3,9 +3,8 @@
 #   prod: docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 #
 # Everything is configured from one `.env` at the repo root (see
-# .env.example). The compose file overrides only what differs inside the
-# container network — POSTGRES_HOST — so the same `.env` also works when you
-# run the backend directly on your machine.
+# .env.example). The compose file overrides service addresses inside the
+# container network, while the same `.env` also works for direct local runs.
 
 name: ${COMPOSE_PROJECT_NAME:-app}
 
@@ -37,6 +36,29 @@ services:
       timeout: 5s
       retries: 10
 
+  # Private and disposable. Rate-limit counters are transient; no port or
+  # persistence volume is exposed. With noeviction, full Redis falls back to
+  # the backend's process-local limiter rather than silently dropping keys.
+  redis:
+    image: redis:7.4.2-alpine
+    restart: always
+    logging: *default-logging
+    command:
+      - redis-server
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - noeviction
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # One-shot: migrations + first-admin bootstrap, once per deploy, before the
   # backend starts. Kept out of the backend's own startup so several gunicorn
   # workers never race to migrate.
@@ -64,6 +86,8 @@ services:
     env_file: .env
     environment:
       POSTGRES_HOST: db
+      REDIS_URL: redis://redis:6379/0
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-localhost,127.0.0.1,testserver,backend}"
     healthcheck:
       # /health/ready also pings the database; the image has no curl, so
       # use the interpreter that is already there.

@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str
 
+    REDIS_URL: str = "redis://localhost:6379/0"
+    RATE_LIMIT_ENABLED: bool = True
+
     # Only needed to run the test suite — deliberately optional so a
     # production deployment doesn't have to invent a database name it never
     # uses. See `test_database_url` for the guard rails.
@@ -64,6 +67,9 @@ class Settings(BaseSettings):
     # Comma-separated list of allowed origins, e.g.
     # "https://app.example.com,https://staging.example.com"
     BACKEND_CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
+    ALLOWED_HOSTS: str = "localhost,127.0.0.1,testserver,backend"
+    MAX_REQUEST_BODY_MB: int = Field(default=16, ge=1)
+    ENABLE_DOCS: bool | None = None
 
     # --- Observability -----------------------------------------------------
     SERVICE_NAME: str = "backend"
@@ -144,11 +150,11 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    @field_validator("LOG_JSON", mode="before")
+    @field_validator("LOG_JSON", "ENABLE_DOCS", mode="before")
     @classmethod
     def _empty_string_is_unset(cls, value: object) -> object:
-        # Lets LOG_JSON= (blank) in an env file mean "use the default",
-        # instead of pydantic rejecting it as an invalid bool.
+        # Lets optional boolean settings in an env file use a blank value
+        # to mean "use the environment-specific default".
         if value == "":
             return None
         return value
@@ -160,6 +166,16 @@ class Settings(BaseSettings):
             for origin in self.BACKEND_CORS_ORIGINS.split(",")
             if origin.strip()
         ]
+
+    @property
+    def allowed_hosts(self) -> list[str]:
+        return [host.strip() for host in self.ALLOWED_HOSTS.split(",") if host.strip()]
+
+    @property
+    def docs_enabled(self) -> bool:
+        if self.ENABLE_DOCS is not None:
+            return self.ENABLE_DOCS
+        return self.ENVIRONMENT == "local"
 
     @property
     def log_json(self) -> bool:

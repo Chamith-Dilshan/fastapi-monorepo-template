@@ -19,6 +19,8 @@ report an error and have it found in logs/Sentry immediately. Register with
 FastAPI dispatches by the most specific matching exception type.
 """
 
+from collections.abc import Mapping
+
 import structlog
 from fastapi import FastAPI, status
 from fastapi.exceptions import RequestValidationError
@@ -28,6 +30,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.exceptions import AppException
+from app.core.middleware import security_headers
 from app.core.request_context import get_request_id
 
 logger = structlog.get_logger("app.errors")
@@ -74,6 +77,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             content=_envelope(
                 code=exc.error_code, message=exc.message, details=exc.details
             ),
+            headers=_response_headers(request, getattr(exc, "headers", None)),
         )
 
     @app.exception_handler(RequestValidationError)
@@ -92,6 +96,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                 message="Request validation failed",
                 details={"field_errors": exc.errors()},
             ),
+            headers=_response_headers(request),
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -107,8 +112,8 @@ def register_exception_handlers(app: FastAPI) -> None:
         log("http_exception", status_code=exc.status_code, path=request.url.path)
         return JSONResponse(
             status_code=exc.status_code,
-            content=_envelope(code=code, message=str(exc.detail)),
-            headers=getattr(exc, "headers", None),
+            content=_envelope(code=code, message=exc.detail),
+            headers=_response_headers(request, getattr(exc, "headers", None)),
         )
 
     @app.exception_handler(SQLAlchemyError)
@@ -130,6 +135,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             content=_envelope(
                 code="database_error", message="Database operation failed"
             ),
+            headers=_response_headers(request),
         )
 
     @app.exception_handler(Exception)
@@ -145,6 +151,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=_envelope(code="internal_error", message="Internal server error"),
+            headers=_response_headers(request, security_headers(request.url.path)),
         )
 
 
@@ -155,3 +162,13 @@ def _capture_to_sentry(exc: Exception) -> None:
         sentry_sdk.capture_exception(exc)
     except ImportError:
         pass
+
+
+def _response_headers(
+    request: Request, existing: Mapping[str, str] | None = None
+) -> dict[str, str] | None:
+    headers = dict(existing or {})
+    remaining = getattr(request.state, "rate_limit_remaining", None)
+    if remaining is not None:
+        headers["X-RateLimit-Remaining"] = str(remaining)
+    return headers or None

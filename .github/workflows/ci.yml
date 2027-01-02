@@ -25,6 +25,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7.4.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       APP_NAME: App
       APP_VERSION: 0.1.0
@@ -36,6 +45,8 @@ jobs:
       POSTGRES_DB: app
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+      REDIS_URL: redis://127.0.0.1:6379/0
+      RATE_LIMIT_ENABLED: "false"
       TEST_DB: app_test
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 15
@@ -174,3 +185,40 @@ jobs:
           context: ./backend
           file: ./backend/Dockerfile
           push: false
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+          python-version: "3.14"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --locked
+
+      - name: Audit Python dependencies
+        working-directory: backend
+        run: uv run pip-audit
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.8.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit production frontend dependencies
+        working-directory: frontend
+        run: pnpm audit --prod --audit-level high

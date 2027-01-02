@@ -5,6 +5,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from app.core.config import settings
 from app.core.exceptions import InvalidOTPException, InvalidPasswordException
+from app.core.rate_limit import rate_limit
 from app.dependencies.database_dep import SessionDep
 from app.dependencies.security_dep import CurrentUser
 from app.dtos.otp_dto import (
@@ -35,7 +36,10 @@ router = APIRouter(
 
 
 @router.post(
-    "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("5/minute"))],
 )
 async def register(payload: UserCreateRequest, db: SessionDep) -> User:
     """Creates the account and emails a verification code. The account
@@ -46,7 +50,12 @@ async def register(payload: UserCreateRequest, db: SessionDep) -> User:
     return user
 
 
-@router.post("/login", response_model=LoginResponse, status_code=status.HTTP_200_OK)
+@router.post(
+    "/login",
+    response_model=LoginResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limit("5/minute"))],
+)
 async def login_for_access_token(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: SessionDep,
@@ -98,7 +107,11 @@ async def read_users_me(current_user: CurrentUser) -> User:
 # person doing this has no token yet.
 
 
-@router.post("/email/verify/request", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/email/verify/request",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit("3/minute"))],
+)
 async def request_email_verification(payload: EmailRequest, db: SessionDep) -> dict:
     """(Re)sends the verification code. Answers identically for unknown
     emails, already-verified ones and disabled ones — it must not work as a
@@ -129,7 +142,11 @@ async def confirm_email_verification(
 # --- Passwords --------------------------------------------------------
 
 
-@router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/password/forgot",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit("3/minute"))],
+)
 async def forgot_password(payload: EmailRequest, db: SessionDep) -> dict:
     """Always returns the same response whether or not the email exists —
     this is the one piece of enumeration-safety that actually matters,
@@ -142,7 +159,11 @@ async def forgot_password(payload: EmailRequest, db: SessionDep) -> dict:
     return {"detail": "If that email is registered, a reset code has been sent"}
 
 
-@router.post("/password/reset", status_code=status.HTTP_200_OK)
+@router.post(
+    "/password/reset",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limit("5/minute"))],
+)
 async def reset_password(payload: PasswordResetRequest, db: SessionDep) -> dict:
     service = UserService(db)
     user = await service.get_user_by_email(payload.email)
@@ -179,7 +200,11 @@ async def change_password(
 # --- Two-factor authentication -----------------------------------------
 
 
-@router.post("/2fa/verify", response_model=Token)
+@router.post(
+    "/2fa/verify",
+    response_model=Token,
+    dependencies=[Depends(rate_limit("5/minute"))],
+)
 async def verify_two_factor(payload: TwoFactorVerifyRequest, db: SessionDep) -> Token:
     """Step two of logging in to a 2FA-enabled account — see
     /auth/login's `two_factor_required` response.

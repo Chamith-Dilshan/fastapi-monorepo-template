@@ -207,8 +207,8 @@ async def test_promoted_user_gets_new_powers_on_the_same_token(
         headers=await auth_headers(admin),
         json={"role": "manager"},
     )
-    # Same access token, no re-login: the role is read from the database
-    # on every request, not frozen into the token.
+    # Same access token, no re-login: the committed role update invalidates
+    # the current-user cache before the next request.
     assert (await client.get(USERS, headers=target_headers)).status_code == 200
 
 
