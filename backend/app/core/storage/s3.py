@@ -1,4 +1,5 @@
 import asyncio
+import builtins
 from typing import Any
 
 import boto3
@@ -90,7 +91,7 @@ class S3Storage(StorageBackend):
 
         return await asyncio.to_thread(check)
 
-    async def list(self, prefix: str) -> list[str]:
+    async def list(self, prefix: str) -> builtins.list[str]:
         safe_prefix = validate_key(prefix, allow_empty=True)
 
         def find() -> list[str]:

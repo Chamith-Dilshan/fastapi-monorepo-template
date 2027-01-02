@@ -1,3 +1,4 @@
+import builtins
 from abc import ABC, abstractmethod
 
 
@@ -41,7 +42,7 @@ class StorageBackend(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def list(self, prefix: str) -> list[str]:
+    async def list(self, prefix: str) -> builtins.list[str]:
         raise NotImplementedError
 
     @abstractmethod

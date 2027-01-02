@@ -91,10 +91,10 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
 
 **Out of scope (deferred to Phase 2):** T1.7, T1.8, T2.1–T2.5, T3.1–T3.4, T4.6–T4.10, T5.2, the full T6.3 docs set.
 
-**Explicit exclusion:** Redis and caching are not part of this milestone. Jobs, schedules, and rate limiting use PostgreSQL as planned.
+**Phase boundary:** Step 5 uses private Redis infrastructure for distributed rate limits and a cache abstraction. Cache the current-user lookup for 60 seconds without the password hash; invalidate it only after the user transaction commits. Write requests load the user from PostgreSQL, and rate limits run before database access. Rate limits fall back to in-memory counters if Redis is unavailable; cache misses/errors fall back to PostgreSQL. Jobs and schedules remain PostgreSQL-backed. Never cache tokens, OTPs, or other codes.
 
 ### Functional Requirements
-- `cp .env.example .env && docker compose up --build` starts **db, prestart, backend, worker, mailpit and frontend**, and all report healthy.
+- `cp .env.example .env && docker compose up --build` starts **db, redis, prestart, backend, worker, mailpit and frontend**, and all report healthy.
   - Backend at `localhost:8000/health/ready`.
   - Frontend at `localhost:3000`.
   - Mailpit at `localhost:8025`.
@@ -115,7 +115,9 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
 - **Docker-first dev loop.** Add a `dev` target to `backend/Dockerfile` (dev dependency group plus `tests/`). `docker-compose.override.yml` builds that target and bind-mounts `./backend/app` and `./backend/tests`. `make test` runs `docker compose run --rm backend pytest --cov` against `app_test`. The production stage stays lean.
 - **Postgres pg17** everywhere (compose, CI service, later `pg_dump`). Switching from pg19 needs a fresh `db-data` volume.
 - **Remove the Langfuse settings** (the spec excludes them; the agent repo re-adds them).
-- **No Redis or cache layer** in Phase 1; PostgreSQL remains the backing service for jobs and rate limiting.
+- **Redis in Step 5:** use the `limits` async API with `redis-py` Redis storage for distributed rate limiting; do not use SlowAPI. Prefix limiter keys with `rl:` and cache keys with `cache:`. Redis is private in Compose and CI.
+- **Failure behavior and data boundaries:** rate limiting falls back to in-memory counters if Redis fails. Cache current-user lookup data for 60 seconds without the password hash; write requests always load the user from PostgreSQL. Invalidate changed users only after their transaction commits. Cache misses/errors fall back to PostgreSQL. Never cache tokens, OTPs, or other codes. Jobs and schedules continue to use PostgreSQL.
+- **Rate-limit transaction behavior:** remove the planned PostgreSQL `rate_limit_counters` table and its cleanup job. Persist failed OTP attempt counts through an explicit `InvalidOTPException.persist_on_error` policy handled by `get_db`; services and repositories still do not commit. Cover this rollback boundary with a regression test.
 - **RustFS** is the pinned, Apache-2.0 local S3-compatible integration target; use dedicated test credentials, not application S3 credentials.
 - **Frontend runs as a compose service.** In dev it runs `pnpm dev` with a bind mount; in prod it uses the standalone multi-stage image. `API_URL=http://backend:8000` is server-only, so the browser reaches the backend only through the BFF proxy.
 - **Worker reuses the backend image** with `command: python -m app.worker`, in both the base compose and dev.
@@ -137,7 +139,7 @@ Finish the template in two phases. Run everything through Docker (Docker Desktop
   - `core/encryption.py` and `core/encrypted_type.py`.
   - `core/storage/{base,local,s3}.py`, plus the `stored_files` model, repository, service and `api/v1/files.py`.
   - `app/jobs/{registry,schedules}.py` and `app/worker.py`, plus the `jobs` model and migration. `app.cleanup` is wrapped as `housekeeping.cleanup`.
-  - `core/rate_limit.py` with an UNLOGGED `rate_limit_counters` table.
+  - `core/rate_limit.py` backed by the `limits` async API and Redis, plus a `core/cache.py` abstraction with PostgreSQL loader fallback; cache the current-user lookup for 60 seconds without its password hash, invalidate only after commit, and bypass cache on write requests.
   - Security middleware in `core/middleware.py`, plus new settings in `core/config.py`.
 - **Each new setting** is added to both `core/config.py` and `.env.example`.
 - **Frontend:**
@@ -158,6 +160,8 @@ graph LR
   Backend --> DB[(Postgres 17)]
   Worker --> DB
   Backend -->|enqueue| DB
+  Backend -->|rate limits rl:| Redis[(Private Redis)]
+  Backend -.->|cache abstraction cache:| Redis
   Backend --> Storage[Local or S3/R2]
   Backend --> Mailpit
   Traefik --> Frontend
@@ -169,6 +173,7 @@ graph LR
 - `make` on Windows needs Git Bash or WSL. Mitigation: the README also lists the raw `docker compose` commands.
 - Next.js 16 names (the interception file, `output: "standalone"`) must be checked against the bundled docs.
 - `croniter` or `boto3` may fail on Python 3.14. Fallbacks as defined in the spec: fixed intervals for the scheduler; report anything else.
+- Redis may be unavailable. Rate limits then use process-local in-memory counters, which are not shared across instances; current-user cache reads fall back to PostgreSQL.
 
 # Phase 2 Roadmap
 
@@ -205,6 +210,7 @@ After every stage, the agent:
   - the limit trips at the exact count;
   - a 429 carries `Retry-After`;
   - a failed login still counts.
+- Redis rate limits and current-user cache (Step 5): verify `rl:`/`cache:` key isolation, distributed limiter behavior, in-memory fallback when Redis is unavailable, PostgreSQL fallback for cache reads, omission of password hashes, post-commit invalidation, write-path PostgreSQL reads, and rate limiting before any database query.
 - Security:
   - headers appear on both normal and error responses;
   - a bad `Host` is rejected;
@@ -221,6 +227,7 @@ After every stage, the agent:
 - The suite refuses to run when `TEST_DB` equals `POSTGRES_DB` (existing guard).
 - Placeholder secrets fail outside local; CI uses random values.
 - Rate limiting is off in tests unless a test turns it on.
+- Redis is enabled as private rate-limit/cache infrastructure in Step 5; only current-user lookup data is cached, for 60 seconds, without password hashes.
 
 # Delivery Steps
 
@@ -266,7 +273,7 @@ The backend can encrypt values at rest and store files on local disk or S3/R2 be
 - Add a pinned RustFS service under the `storage` profile in the override, plus a RustFS integration marker and CI service.
 - Document all new settings in `.env.example`, and add tests for every acceptance case.
 
-### * Step 4: Background jobs, worker service and scheduler
+### ✓ Step 4: Background jobs, worker service and scheduler
 A Postgres-backed job queue runs in a `worker` container, with scheduled housekeeping.
 
 - T1.3:
@@ -281,26 +288,31 @@ A Postgres-backed job queue runs in a `worker` container, with scheduled houseke
   - Finished-job pruning (`JOB_RETENTION_DAYS`).
 - Remove the cron comment from `docker-compose.yml`.
 - Add tests for each acceptance case in T1.3 and T1.4.
+- Verification: Docker-backed tests pass (232 passed, 1 skipped) with 94.67% coverage; job-specific tests pass (33 passed), Pyrefly and Ruff pass, and the PostgreSQL 17 migration plus dev worker service are healthy.
 
-###   Step 5: Rate limiting and security hardening
-Sensitive routes are throttled across workers, and responses carry safe defaults.
+### ✓ Step 5: Rate limiting and security hardening
+Sensitive routes are throttled across workers with Redis, OTP attempts survive request rollback, and responses carry safe defaults. Current-user lookups are cached for 60 seconds without password hashes, with post-commit invalidation and PostgreSQL reads on write requests.
 
 - T1.5:
-  - `core/rate_limit.py`: `RateLimiter` and `PostgresRateLimiter` on an UNLOGGED `rate_limit_counters` table (migration), using its own committed connection.
+  - `core/rate_limit.py`: use the `limits` async API with `redis-py` Redis storage and the `rl:` key prefix; use in-memory rate limiting if Redis is unavailable.
   - `rate_limit(...)` dependency, `TooManyRequestsException` (429 with `Retry-After`) and `X-RateLimit-Remaining`.
   - Apply it to login, register, verify request, forgot and reset password, and 2FA verify.
-  - Add a counter-cleanup job.
+  - Do not add a PostgreSQL rate-limit table, migration, or counter-cleanup job.
+  - Persist failed OTP attempt increments through `InvalidOTPException.persist_on_error` and centralized `get_db`; add a rollback regression test and keep service/repository commits out.
 - T1.6:
   - Security-headers middleware (HSTS in production only; `no-store` on `/auth`).
   - `TrustedHostMiddleware` with `ALLOWED_HOSTS`.
   - `MAX_REQUEST_BODY_MB` limit.
   - Explicit CORS methods and headers.
   - `ENABLE_DOCS` gating `/docs`, `/redoc` and `/openapi.json`.
+- Add a private Redis service with a health check to base Compose and CI; do not publish its port to the host. Keep jobs and schedules in PostgreSQL.
+- Add a cache abstraction using the `cache:` key prefix with PostgreSQL fallback on Redis errors. Cache the current-user lookup for 60 seconds and exclude the password hash. Invalidate user entries only after the transaction commits; write requests load the user from PostgreSQL. Never cache tokens, OTPs, or other codes.
 - Add a CI `security` job (`pip-audit`, `pnpm audit --prod`; fails on high or critical only).
 - Add the new settings to `config.py` and `.env.example`, and set `ALLOWED_HOSTS` in the compose files.
-- Add tests for each acceptance case.
+- Add tests proving a repeated current-user request avoids a user query, a deactivated user is refused immediately after committed invalidation, a write request reads PostgreSQL, and a rate-limited request performs no database query; retain tests for each other acceptance case.
+- Verification: Docker backend suite: 257 passed, 1 skipped, 93.98% coverage; Ruff lint/format and Pyrefly pass; backend, PostgreSQL, Redis, Mailpit and worker are healthy in Compose.
 
-###   Step 6: Frontend foundation, generated client and frontend container
+### * Step 6: Frontend foundation, generated client and frontend container
 The Next.js app is a clean, typed foundation running as a compose service, with a generated API client.
 
 - Read `frontend/AGENTS.md` and `node_modules/next/dist/docs/` first.
@@ -335,3 +347,7 @@ Users sign in through httpOnly cookies, use the role-aware shell, and the base m
   - T6.1: README rewritten to describe only what exists, with Docker-first quick start.
   - T6.4: rewrite `CONTRIBUTING.md`, add `scripts/check_env_example.py` to CI, and add `CHANGELOG.md`.
   - Tag `v0.1.0`.
+
+Phase 2 starts after the `v0.1.0` tag and review.
+Review Step 5 before continuing with Step 6.
+

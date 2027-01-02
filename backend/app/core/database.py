@@ -18,11 +18,14 @@
 #         yield db
 #     finally:
 #         db.close()
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterable
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.cache import redis_cache
 from app.core.config import settings
+from app.models.user import User
 
 """
 Alembic And SQLAlchemy URL Escaping
@@ -102,6 +105,31 @@ AsyncSessionFactory = async_sessionmaker(
 )
 
 
+def mark_user_cache_invalidation(
+    session: AsyncSession, user_ids: Iterable[UUID]
+) -> None:
+    pending = session.info.setdefault("user_cache_invalidations", set())
+    pending.update(user_ids)
+
+
+async def commit_and_invalidate_users(session: AsyncSession) -> None:
+    changed_users = {
+        entity
+        for collection in (session.new, session.dirty, session.deleted)
+        for entity in collection
+        if isinstance(entity, User)
+    }
+    await session.flush()
+    user_ids = {user.id for user in changed_users if user.id is not None} | set(
+        session.info.get("user_cache_invalidations", set())
+    )
+
+    await session.commit()
+    session.info.pop("user_cache_invalidations", None)
+    for user_id in user_ids:
+        await redis_cache.invalidate(f"user:v1:{user_id}")
+
+
 async def get_db() -> AsyncGenerator[AsyncSession]:
     """One transaction per request. This is the *only* place that commits
     — every repository (UserRepository, OTPRepository, OAuthRepository)
@@ -114,8 +142,9 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
       request finishes cleanly.
     - If anything raises partway through a request — including one of our
       own AppException subclasses — everything that happened earlier in
-      that same request rolls back too, instead of leaving whatever
-      already-committed writes happened before the failure.
+      that same request rolls back, unless the exception explicitly opts in
+      to persisting a security side effect such as token revocation or a
+      failed OTP attempt count.
 
     No route or service should call `db.commit()` directly; if one needs
     to guarantee a prior writing is durable before doing something external
@@ -126,12 +155,12 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
     async with AsyncSessionFactory() as session:
         try:
             yield session
-            await session.commit()
+            await commit_and_invalidate_users(session)
         except Exception as exc:
             if getattr(exc, "persist_on_error", False):
                 # Deliberate, opt-in exception (see AppException): the
                 # request fails, but its writes were the point.
-                await session.commit()
+                await commit_and_invalidate_users(session)
             else:
                 await session.rollback()
             raise

@@ -48,6 +48,7 @@ lint:
 	cd frontend && pnpm lint
 
 test:
+	$(COMPOSE) up -d --wait redis
 	$(COMPOSE) run --rm backend pytest --cov=app --cov-report=term-missing
 
 build:

@@ -19,8 +19,8 @@ class AppException(Exception):
     # `get_db` rolls the request's transaction back when an exception
     # escapes — correct for nearly everything. A subclass sets this to
     # True only when it represents a *security response* whose database
-    # side effects must survive the error (see RefreshTokenReuseException).
-    # Opt-in per class, never per call site.
+    # side effects must survive the error (see RefreshTokenReuseException
+    # and InvalidOTPException). Opt-in per class, never per call site.
     persist_on_error: bool = False
 
     def __init__(
@@ -125,13 +125,25 @@ class InvalidOTPException(AppException):
     the response would let an attacker tell "expired" from "wrong" from
     "never requested", which is exactly the kind of oracle an OTP flow
     should not hand out. The real reason is still in the log line
-    (`app.services.otp_service`), just not in the HTTP response.
+    (`app.services.otp_service`), just not in the HTTP response. The failed
+    attempt count is a security side effect and must survive this response.
     """
+
+    persist_on_error = True
 
     def __init__(
         self, message: str = "Invalid or expired code", status_code: int = 400
     ):
         super().__init__(status_code, message, error_code="invalid_otp")
+
+
+class TooManyRequestsException(AppException):
+    def __init__(self, retry_after: int, remaining: int = 0) -> None:
+        super().__init__(429, "Too many requests", error_code="rate_limited")
+        self.headers = {
+            "Retry-After": str(max(1, retry_after)),
+            "X-RateLimit-Remaining": str(max(0, remaining)),
+        }
 
 
 class DatabaseException(AppException):

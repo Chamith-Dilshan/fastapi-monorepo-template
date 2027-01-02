@@ -53,6 +53,8 @@ services:
       - traefik.http.services.${COMPOSE_PROJECT_NAME:-app}-backend.loadbalancer.server.port=8000
     environment:
       ENVIRONMENT: production
+      ENABLE_DOCS: "false"
+      ALLOWED_HOSTS: ${DOMAIN}
       # Behind Traefik the TCP peer is always Traefik, so without this the
       # audit log and request logs would record Traefik's address instead of
       # the client's (measured: gunicorn ignores X-Forwarded-For from any
@@ -64,6 +66,10 @@ services:
       FORWARDED_ALLOW_IPS: "*"
 
   prestart:
+    environment:
+      ENVIRONMENT: production
+
+  worker:
     environment:
       ENVIRONMENT: production
 

@@ -66,6 +66,14 @@ def test_cors_origins_are_split_and_trimmed():
     assert s.cors_origins == ["https://a.com", "https://b.com"]
 
 
+def test_allowed_hosts_are_split_and_docs_default_to_local_only():
+    s = make(ALLOWED_HOSTS="localhost, example.com,")
+    assert s.allowed_hosts == ["localhost", "example.com"]
+    assert make(ENVIRONMENT="local").docs_enabled is True
+    assert make(ENVIRONMENT="production").docs_enabled is False
+    assert make(ENVIRONMENT="production", ENABLE_DOCS=True).docs_enabled is True
+
+
 def test_log_json_defaults_by_environment_and_can_be_forced():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

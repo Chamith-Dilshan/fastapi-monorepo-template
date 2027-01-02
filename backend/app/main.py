@@ -4,13 +4,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from prometheus_fastapi_instrumentator import Instrumentator
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.v1 import admin, auth, files, oauth, users
+from app.core.cache import redis_cache
 from app.core.config import settings
 from app.core.database import engine
 from app.core.exception_handlers import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
-from app.core.middleware import RequestContextMiddleware
+from app.core.middleware import (
+    RequestBodyLimitMiddleware,
+    RequestContextMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.core.observability import configure_opentelemetry, configure_sentry
 
 # Configured before anything else runs, so nothing logs through the
@@ -47,6 +53,7 @@ async def lifespan(_app: FastAPI):
     # `tests/conftest.py`, which is a separate, deliberate shortcut.
     logger.info("app_startup", environment=settings.ENVIRONMENT)
     yield
+    await redis_cache.close()
     await engine.dispose()
     logger.info("app_shutdown")
 
@@ -56,20 +63,30 @@ app = FastAPI(
     version=settings.APP_VERSION,
     lifespan=lifespan,
     generate_unique_id_function=custom_generate_unique_id,
+    docs_url="/docs" if settings.docs_enabled else None,
+    redoc_url="/redoc" if settings.docs_enabled else None,
+    openapi_url="/openapi.json" if settings.docs_enabled else None,
 )
 
 register_exception_handlers(app)
 configure_opentelemetry(app)
 
 app.add_middleware(RequestContextMiddleware)
+app.add_middleware(
+    RequestBodyLimitMiddleware,
+    max_body_bytes=settings.MAX_REQUEST_BODY_MB * 1024 * 1024,
+)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Accept", "Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["Retry-After", "X-RateLimit-Remaining", "X-Request-ID"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(auth.router)
 app.include_router(oauth.router)
